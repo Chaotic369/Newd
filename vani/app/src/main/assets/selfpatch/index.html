@@ -8,7 +8,7 @@
   :root { --bg:#050505; --card:#141418; --fg:#ececec; --ok:#3ddc84; --err:#ec3b46; --warn:#ffb020; --info:#a995f0; --ac:#e879f9; --mut:#7a7a85; --btn:#1e1e24; --pr:#4a2fb0; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
   html { background:var(--bg); }
-  body { background:transparent; color:var(--fg); font:14px/20px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:14px 14px 140px; user-select:none; }
+  body { background:transparent; color:var(--fg); font:14px/20px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:14px 14px 104px; user-select:none; }
   body::before { content:""; position:fixed; left:-45vmax; top:-40vmax; width:90vmax; height:90vmax; pointer-events:none; z-index:-1; background:radial-gradient(circle closest-side,rgba(109,79,216,.55),rgba(109,79,216,.2) 50%,transparent 100%); }
   body::after { content:""; position:fixed; right:-50vmax; bottom:-45vmax; width:90vmax; height:90vmax; pointer-events:none; z-index:-1; background:radial-gradient(circle closest-side,rgba(232,121,249,.45),rgba(232,121,249,.16) 50%,transparent 100%); }
   .card { background:var(--card); border:0; border-radius:20px; padding:14px 16px; margin-bottom:12px; }
@@ -28,23 +28,40 @@
     .ev { padding:5px 0; border-bottom:1px solid #1e1e24; word-break:break-word; color:#cfcfd6; }
   .ev b { color:var(--ac); font-weight:600; }
     #stagedBox { display:none; background:linear-gradient(135deg,rgba(255,176,32,.12),var(--card) 70%); }
-        #spBar { position:fixed; left:0; right:0; bottom:0; z-index:50; background:rgba(5,5,5,.96); border-top:1px solid #1e1e24; padding:6px 8px calc(22px + env(safe-area-inset-bottom, 0px)); backdrop-filter:blur(10px); }
-        #spPermDrawer { display:none; gap:4px; overflow-x:auto; scrollbar-width:none; margin-bottom:5px; }
-        #spPermDrawer.open { display:flex; }
-        #spPermDrawer::-webkit-scrollbar, .sp-r2::-webkit-scrollbar { display:none; }
-        .sp-r1 { display:flex; align-items:center; gap:4px; margin-bottom:5px; }
-        #spInput { flex:1; min-width:0; height:28px; border:1px solid #2c2c36; border-radius:14px; background:#141418; color:#fff; font:10.5px ui-monospace,Menlo,Consolas,monospace; padding:0 9px; outline:none; }
+        #spBackdrop { display:none; position:fixed; inset:0; z-index:48; background:rgba(0,0,0,.45); }
+        #spBackdrop.open { display:block; }
+        #spPopup { display:none; position:fixed; left:10px; right:10px; bottom:calc(82px + env(safe-area-inset-bottom, 0px)); z-index:50; background:#0d0d11; border:1px solid #22222a; border-radius:22px; padding:12px 10px 10px; box-shadow:0 14px 40px rgba(0,0,0,.75); }
+        #spPopup.open { display:block; }
+        .sp-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:7px; }
+        #spPopup .sp-tile { height:54px; border:1px solid #23232c; border-radius:14px; background:#18181f; color:#ececec; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; padding:4px 2px; font:600 10px/11px system-ui,-apple-system,sans-serif; letter-spacing:.1px; }
+        #spPopup .sp-tile:active { transform:scale(.95); background:#23232d; }
+        #spPopup .sp-tile:disabled { opacity:.32; pointer-events:none; }
+        #spPopup .sp-tile svg { width:19px; height:19px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex-shrink:0; }
+        #spPopup .sp-tile span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        #spPopup .sp-tile.c-green { color:#3ddc84; }
+        #spPopup .sp-tile.c-blue { color:#7ba4ff; }
+        #spPopup .sp-tile.c-purple { color:#b87cff; }
+        #spPopup .sp-tile.c-teal { color:#4cd9c0; }
+        #spPopup .sp-tile.c-amber { color:#ffb020; }
+        #spPopup .sp-tile.c-red { color:#ff6b78; }
+        #spPopup .sp-tile.c-muted { color:#7a7a85; }
+        #spPopup .sp-tile.dirty { background:rgba(255,176,32,.16); border-color:#ffb020; color:#ffd400; }
+        #spPopup .sp-tile.info { background:rgba(0,229,255,.14); border-color:#00e5ff; color:#00e5ff; }
+        #spInput { width:100%; height:42px; margin:10px 0; border:1px solid #262630; border-radius:14px; background:#1c1c24; color:#fff; font:13px system-ui,-apple-system,sans-serif; padding:0 14px; outline:none; }
         #spInput::placeholder { color:#7a7a85; }
-        #spBar .sp-b { width:28px; height:28px; min-width:28px; border:1px solid #2c2c36; border-radius:14px; background:#1e1e24; color:#fff; font:700 11px ui-monospace,Menlo,Consolas,monospace; padding:0; flex-shrink:0; }
-        #spBar .sp-b.auto-on { background:#00ff85; color:#000432; border-color:#00ff85; }
-        #spBar .sp-b.dirty { width:auto; padding:0 8px; background:#ffd400; color:#000432; border-color:#ffd400; }
-        .sp-r2 { display:flex; align-items:center; gap:4px; overflow-x:auto; scrollbar-width:none; margin-bottom:4px; }
-        #spBar .sp-p { height:22px; border:1px solid #2c2c36; border-radius:999px; background:#1e1e24; color:#ececec; font:700 9.5px ui-monospace,Menlo,Consolas,monospace; padding:0 8px; white-space:nowrap; flex-shrink:0; }
-        #spBar .sp-p:disabled { opacity:.35; pointer-events:none; }
-        #spBar .sp-p.ok { background:#00ff85; color:#000432; border-color:#00ff85; }
-        #spBar .sp-p.err { background:#ff3d5a; color:#000432; border-color:#ff3d5a; }
-        #spBar .sp-p.info { background:#00e5ff; color:#000432; border-color:#00e5ff; }
-        #spStatus { font:9.5px/13px ui-monospace,Menlo,Consolas,monospace; color:#9a9aa6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:0 2px; }
+        #spPermDrawer { display:none; gap:6px; overflow-x:auto; scrollbar-width:none; margin-top:9px; padding-top:8px; border-top:1px solid #1e1e26; }
+        #spPermDrawer.open { display:flex; }
+        #spPermDrawer::-webkit-scrollbar { display:none; }
+        #spPermDrawer .sp-p { height:26px; border:1px solid #2c2c36; border-radius:999px; background:#1e1e24; color:#ececec; font:700 9.5px ui-monospace,Menlo,Consolas,monospace; padding:0 10px; white-space:nowrap; flex-shrink:0; }
+        #spPermDrawer .sp-p.ok { background:#00ff85; color:#000432; border-color:#00ff85; }
+        #spPermDrawer .sp-p.err { background:#ff3d5a; color:#000432; border-color:#ff3d5a; }
+        #spStatus { margin-top:9px; font:9.5px/13px ui-monospace,Menlo,Consolas,monospace; color:#8b8b98; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:0 2px; }
+        #spDock { position:fixed; left:14px; bottom:calc(26px + env(safe-area-inset-bottom, 0px)); z-index:52; display:flex; align-items:center; gap:10px; }
+        #spDock .sp-fab { width:44px; height:44px; border:1px solid #23232c; border-radius:14px; background:#14141a; color:#3ddc84; display:flex; align-items:center; justify-content:center; padding:0; box-shadow:0 6px 20px rgba(0,0,0,.55); }
+        #spDock .sp-fab:active { transform:scale(.94); background:#1f1f28; }
+        #spDock .sp-fab svg { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:2.3; stroke-linecap:round; stroke-linejoin:round; transition:transform .16s ease; }
+        #spDock .sp-fab.open svg { transform:rotate(45deg); }
+        #spDock .sp-fab.off { color:#7a7a85; }
       </style>
 </head>
 <body>
@@ -79,8 +96,94 @@
     <div id="feed"><div class="ev">Waiting for native events...</div></div>
       </div>
 
-      <div id="spBar">
-        <div id="spPermDrawer"></div>
+      <div id="spBackdrop" onclick="spTogglePopup(false)"></div>
+
+        <div id="spPopup">
+          <div class="sp-grid">
+            <button class="sp-tile c-green" onclick="spCall('applyClipboard')">
+              <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor" stroke="none"/></svg>
+              <span>Paste</span>
+            </button>
+            <button class="sp-tile" id="spBtnUndo" onclick="spCall('undo')">
+              <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+              <span>Undo</span>
+            </button>
+            <button class="sp-tile" id="spBtnRedo" onclick="spCall('redo')">
+              <svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+              <span>Redo</span>
+            </button>
+            <button class="sp-tile" id="spBtnDiff" onclick="spCall('openDiff')">
+              <svg viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4"/><path d="M15 4h4a1 1 0 0 1 1 1v4"/><path d="M20 15v4a1 1 0 0 1-1 1h-4"/><path d="M9 20H5a1 1 0 0 1-1-1v-4"/></svg>
+              <span id="spLblDiff">Diff</span>
+            </button>
+            <button class="sp-tile" onclick="spCall('openConfig')">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>
+              <span>Config</span>
+            </button>
+
+            <button class="sp-tile c-blue" id="spBtnPush">
+              <svg viewBox="0 0 24 24"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              <span id="spLblPush">Push</span>
+            </button>
+            <button class="sp-tile c-purple" onclick="spCall('syncRepo')">
+              <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.3L21 16"/><path d="M21 21v-5h-5"/></svg>
+              <span>Sync</span>
+            </button>
+            <button class="sp-tile c-blue" onclick="spCall('checkUpdate')">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>
+              <span>Update</span>
+            </button>
+            <button class="sp-tile" onclick="spCall('toggleView')">
+              <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span>View</span>
+            </button>
+            <button class="sp-tile c-green" onclick="spCall('reloadPreview')">
+              <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg>
+              <span>Reload</span>
+            </button>
+          </div>
+
+          <input id="spInput" type="text" placeholder="What should change? (@part / @name)" autocomplete="off">
+
+          <div class="sp-grid">
+            <button class="sp-tile c-green" id="spBtnAuto" onclick="spCall('toggleAuto')">
+              <svg viewBox="0 0 24 24"><path d="M15 4l5 5-11 11H4v-5L15 4z"/><path d="M12 7l5 5"/></svg>
+              <span id="spLblAuto">Auto</span>
+            </button>
+            <button class="sp-tile c-purple" id="spBtnPay">
+              <svg viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></svg>
+              <span>Payload</span>
+            </button>
+            <button class="sp-tile c-amber" onclick="spCall('openCompiler')">
+              <svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+              <span>Compiler</span>
+            </button>
+            <button class="sp-tile c-teal" id="spBtnPerm" onclick="spTogglePerm()">
+              <svg viewBox="0 0 24 24"><path d="M12 2l7 4v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-4z"/></svg>
+              <span id="spLblPerm">Perm</span>
+            </button>
+            <button class="sp-tile c-teal" onclick="spCall('openLog')">
+              <svg viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>
+              <span>Log</span>
+            </button>
+            <button class="sp-tile c-red" onclick="spCall('exitPatcher')">
+              <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+              <span>Exit</span>
+            </button>
+          </div>
+
+          <div id="spPermDrawer"></div>
+          <div id="spStatus">Connecting to NativeBridge...</div>
+        </div>
+
+        <div id="spDock">
+          <button class="sp-fab" id="spDockAuto" onclick="spCall('applyClipboard')" title="Paste / Apply Clipboard">
+            <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor" stroke="none"/></svg>
+          </button>
+          <button class="sp-fab" id="spFab" onclick="spTogglePopup()" title="Toggle Patcher Tools">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+          </button>
+        </div>
         <div class="sp-r1">
           <input id="spInput" type="text" placeholder="What should change? (@part / @name)" autocomplete="off">
           <button class="sp-b" id="spBtnPay" title="Copy payload (hold for full)">▲</button>
@@ -108,7 +211,16 @@
     <script>
   var taps = 0;
     var spPermOpen = false;
+    var spPopupOpen = false;
     function B() { return window.NativeBridge || null; }
+
+    function spTogglePopup(force) {
+      spPopupOpen = typeof force === 'boolean' ? force : !spPopupOpen;
+      document.getElementById('spPopup').className = spPopupOpen ? 'open' : '';
+      document.getElementById('spBackdrop').className = spPopupOpen ? 'open' : '';
+      document.getElementById('spFab').className = spPopupOpen ? 'sp-fab open' : 'sp-fab';
+      if (spPopupOpen) renderStatus();
+    }
 
     function spCall(method) {
       var b = B();
@@ -198,30 +310,32 @@
         renderFeed(JSON.parse(b.getRecentEventsJson()));
 
         var bAuto = document.getElementById('spBtnAuto');
-        bAuto.className = st.autoMode ? 'sp-b auto-on' : 'sp-b';
+              bAuto.className = st.autoMode ? 'sp-tile c-green' : 'sp-tile c-muted';
+              document.getElementById('spLblAuto').textContent = st.autoMode ? 'Auto On' : 'Auto Off';
+              document.getElementById('spDockAuto').className = st.autoMode ? 'sp-fab' : 'sp-fab off';
 
-        var bPush = document.getElementById('spBtnPush');
-        var bDiff = document.getElementById('spBtnDiff');
-        if (st.dirtyCount > 0) {
-          bPush.textContent = '⬆' + st.dirtyCount;
-          bPush.className = 'sp-b dirty';
-          bDiff.textContent = '👁 DIFF(' + st.dirtyCount + ')';
-          bDiff.className = 'sp-p info';
-        } else {
-          bPush.textContent = '⬆';
-          bPush.className = 'sp-b';
-          bDiff.textContent = '👁 DIFF';
-          bDiff.className = 'sp-p';
-        }
+              var bPush = document.getElementById('spBtnPush');
+              var bDiff = document.getElementById('spBtnDiff');
+              if (st.dirtyCount > 0) {
+                document.getElementById('spLblPush').textContent = 'Push (' + st.dirtyCount + ')';
+                bPush.className = 'sp-tile dirty';
+                document.getElementById('spLblDiff').textContent = 'Diff (' + st.dirtyCount + ')';
+                bDiff.className = 'sp-tile info';
+              } else {
+                document.getElementById('spLblPush').textContent = 'Push';
+                bPush.className = 'sp-tile c-blue';
+                document.getElementById('spLblDiff').textContent = 'Diff';
+                bDiff.className = 'sp-tile';
+              }
 
-        document.getElementById('spBtnUndo').disabled = !(st.undoCount > 0);
-        document.getElementById('spBtnRedo').disabled = !(st.redoCount > 0);
+              document.getElementById('spBtnUndo').disabled = !(st.undoCount > 0);
+              document.getElementById('spBtnRedo').disabled = !(st.redoCount > 0);
 
-        var perms = st.perms || [];
-        var okCount = perms.filter(function (p) { return p.granted; }).length;
-        var bPerm = document.getElementById('spBtnPerm');
-        bPerm.textContent = (spPermOpen ? '▾' : '▴') + ' PERM ' + okCount + '/' + perms.length;
-        bPerm.className = (perms.length > 0 && okCount === perms.length) ? 'sp-p ok' : 'sp-p err';
+              var perms = st.perms || [];
+              var okCount = perms.filter(function (p) { return p.granted; }).length;
+              var bPerm = document.getElementById('spBtnPerm');
+              document.getElementById('spLblPerm').textContent = 'Perm ' + okCount + '/' + perms.length;
+              bPerm.className = (perms.length > 0 && okCount === perms.length) ? 'sp-tile c-green' : 'sp-tile c-red';
 
         var drawer = document.getElementById('spPermDrawer');
         drawer.className = spPermOpen ? 'open' : '';
