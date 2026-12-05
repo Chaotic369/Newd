@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>SelfPatch Live Preview</title>
+<style>
+  :root { --bg:#000432; --card:#0A0F5A; --fg:#FFFFFF; --ok:#00FF85; --err:#FF3D5A; --warn:#FFD400; --info:#00E5FF; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body { background:var(--bg); color:var(--fg); font:12px/1.4 ui-monospace,Menlo,Consolas,monospace; padding:6px; user-select:none; }
+  .card { background:var(--card); border:2px solid #fff; border-radius:8px; padding:8px; margin-bottom:6px; }
+  .title { font-size:14px; font-weight:800; color:var(--ok); letter-spacing:.04em; }
+  .sub { font-size:11px; opacity:.85; margin-top:2px; }
+  .badge { display:inline-block; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:800; color:var(--bg); background:var(--info); margin-top:4px; }
+  .badge.staged { background:var(--warn); }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin-top:6px; }
+  button { height:34px; border:2px solid #fff; border-radius:6px; background:var(--bg); color:#fff; font:700 11px ui-monospace,monospace; cursor:pointer; }
+  button.ok { background:var(--ok); color:var(--bg); }
+  button.warn { background:var(--warn); color:var(--bg); }
+  button.err { background:var(--err); color:var(--bg); }
+  button:active { opacity:.75; }
+  #feed { max-height:190px; overflow-y:auto; font-size:11px; margin-top:6px; border-top:1px solid rgba(255,255,255,.3); padding-top:4px; }
+  .ev { padding:3px 0; border-bottom:1px solid rgba(255,255,255,.15); word-break:break-word; }
+  .ev b { color:var(--info); }
+  #stagedBox { display:none; border-color:var(--warn); }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="title" id="appTitle">SELFPATCH LIVE SANDBOX v1</div>
+    <div class="sub" id="appSub">0-Second Pre-Push Interactive Preview + NativeBridge</div>
+    <div class="badge" id="modeBadge">LOADING...</div>
+  </div>
+
+  <div class="card" id="stagedBox">
+    <div style="color:var(--warn);font-weight:800;" id="stagedHdr">STAGED CHANGES (NOT PUSHED YET)</div>
+    <div style="font-size:11px;margin-top:3px;" id="stagedFiles"></div>
+  </div>
+
+  <div class="card">
+    <div style="font-weight:800;color:var(--info);">NATIVE HARDWARE &amp; OS ACTIONS (LIVE TEST)</div>
+    <div class="grid">
+      <button class="ok" onclick="actTap()">TAP (<span id="tapN">0</span>)</button>
+      <button onclick="actVibe()">VIBRATE</button>
+      <button onclick="actOverlay()">OVERLAY ON</button>
+      <button class="err" onclick="actOverlayOff()">OVERLAY OFF</button>
+      <button onclick="actGlobal(3)">RECENTS</button>
+      <button onclick="actGlobal(4)">NOTIF BAR</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span style="font-weight:800;color:var(--ok);">LIVE ACCESSIBILITY STREAM</span>
+      <span id="evCount" style="font-size:10px;opacity:.85;">0 events</span>
+    </div>
+    <div id="feed"><div class="ev">Waiting for native events...</div></div>
+  </div>
+
+<script>
+  var taps = 0;
+  function B() { return window.NativeBridge || null; }
+
+  function renderStatus() {
+    var b = B();
+    if (!b) return;
+    try {
+      var st = JSON.parse(b.getStatusJson());
+      var badge = document.getElementById('modeBadge');
+      badge.textContent = (st.previewSource || 'ASSET') + ' | build ' + st.versionName + ' (#' + st.versionCode + ')';
+      badge.className = st.dirtyCount > 0 ? 'badge staged' : 'badge';
+
+      var sb = document.getElementById('stagedBox');
+      if (st.dirtyCount > 0) {
+        sb.style.display = 'block';
+        document.getElementById('stagedHdr').textContent = 'STAGED PRE-PUSH (' + st.dirtyCount + ' FILE' + (st.dirtyCount === 1 ? '' : 'S') + ') — TAP ⬆ TO BUILD APK';
+        document.getElementById('stagedFiles').textContent = (st.dirtyFiles || []).join(', ');
+      } else {
+        sb.style.display = 'none';
+      }
+      document.getElementById('evCount').textContent = st.eventCount + ' events | ' + (st.accessibilityRunning ? 'RUNNING' : 'OFF');
+      renderFeed(JSON.parse(b.getRecentEventsJson()));
+    } catch (e) {}
+  }
+
+  function renderFeed(list) {
+    var el = document.getElementById('feed');
+    if (!list || !list.length) {
+      el.innerHTML = '<div class="ev">No accessibility events captured yet.</div>';
+      return;
+    }
+    el.innerHTML = list.slice().reverse().map(function (ev) {
+      return '<div class="ev"><b>' + esc(ev.ts) + '</b> [' + esc(ev.pkg) + '] ' + esc(ev.text) + '</div>';
+    }).join('');
+  }
+
+  function esc(s) {
+    return String(s || '').replace(/[&<>"]/g, function (c) {
+      return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c];
+    });
+  }
+
+  function actTap() {
+    taps++;
+    document.getElementById('tapN').textContent = taps;
+    if (B()) B().toast('INTERACTION OK', 'Live tapped #' + taps + ' (pre-push)', 'ok');
+  }
+  function actVibe() { if (B()) B().vibrate(60); }
+  function actOverlay() { if (B()) B().showOverlayBadge('LIVE PREVIEW OVERLAY #' + taps); }
+  function actOverlayOff() { if (B()) B().hideOverlayBadge(); }
+  function actGlobal(id) {
+    if (!B()) return;
+    var ok = B().performGlobalAction(id);
+    if (!ok) B().toast('ACCESSIBILITY OFF', 'Enable Accessibility above first', 'warn');
+  }
+
+  window.onNativeEvent = function () { renderStatus(); };
+  renderStatus();
+</script>
+</body>
+</html>
