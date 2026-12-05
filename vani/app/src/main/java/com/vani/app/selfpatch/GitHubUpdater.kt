@@ -54,16 +54,19 @@ class GitHubUpdater(private val context: Context) {
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
         }
-        if (body != null) {
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-        }
-        val code = conn.responseCode
-        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-        val text = if (stream != null) {
-            BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
-        } else ""
-        conn.disconnect()
-        return code to text
+        return try {
+                    if (body != null) {
+                        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val text = if (stream != null) {
+                        BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+                    } else ""
+                    code to text
+                } finally {
+                    conn.disconnect()
+                }
     }
 
     private fun apiJson(method: String, path: String, body: JSONObject? = null): JSONObject {
@@ -144,9 +147,9 @@ class GitHubUpdater(private val context: Context) {
                 val baseTreeSha = headCommit.getJSONObject("tree").getString("sha")
 
                 val treeArr = JSONArray()
-                for (f in changedFiles) {
-                    val content = engine.workspace[f]
-                    val entry = JSONObject().apply {
+                                for (f in changedFiles) {
+                                    val content = engine.getFile(f)
+                                    val entry = JSONObject().apply {
                         put("path", f)
                         put("mode", "100644")
                         put("type", "blob")
@@ -233,14 +236,18 @@ class GitHubUpdater(private val context: Context) {
         var rel: JSONObject? = null
         val tries = if (expectedSha != null) 6 else 1
         for (t in 1..tries) {
-            val candidate = apiJson("GET", "/releases/tags/latest")
-            val body = candidate.optString("body", "")
-            if (expectedSha == null || body.contains("commit:$expectedSha")) {
-                rel = candidate
-                break
-            }
-            Thread.sleep(3000)
-        }
+                    try {
+                        val candidate = apiJson("GET", "/releases/tags/latest")
+                        val body = candidate.optString("body", "")
+                        if (expectedSha == null || body.contains("commit:$expectedSha")) {
+                            rel = candidate
+                            break
+                        }
+                    } catch (e: Exception) {
+                        if (t == tries) throw e
+                    }
+                    if (t < tries) Thread.sleep(3000)
+                }
         val release = rel ?: apiJson("GET", "/releases/tags/latest")
         val body = release.optString("body", "")
         val vcMatch = Regex("versionCode:(\\d+)").find(body)
@@ -309,20 +316,33 @@ class GitHubUpdater(private val context: Context) {
         }
 
         val tmp = File(dest.parentFile, "update.apk.tmp")
-        streamConn.inputStream.use { input ->
-            FileOutputStream(tmp).use { output ->
-                val buf = ByteArray(16384)
-                while (true) {
-                    val r = input.read(buf)
-                    if (r < 0) break
-                    output.write(buf, 0, r)
+                try {
+                    val finalCode = streamConn.responseCode
+                    if (finalCode !in 200..299) {
+                        throw RuntimeException("APK binary download failed: HTTP $finalCode")
+                    }
+                    streamConn.inputStream.use { input ->
+                        FileOutputStream(tmp).use { output ->
+                            val buf = ByteArray(16384)
+                            while (true) {
+                                val r = input.read(buf)
+                                if (r < 0) break
+                                output.write(buf, 0, r)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    tmp.delete()
+                    throw e
+                } finally {
+                    streamConn.disconnect()
+                }
+                if (dest.exists()) dest.delete()
+                if (!tmp.renameTo(dest)) {
+                    tmp.copyTo(dest, overwrite = true)
+                    tmp.delete()
                 }
             }
-        }
-        streamConn.disconnect()
-        if (dest.exists()) dest.delete()
-        tmp.renameTo(dest)
-    }
 
     fun triggerInstallPrompt(apkFile: File) {
         if (!context.packageManager.canRequestPackageInstalls()) {

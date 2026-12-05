@@ -56,9 +56,10 @@ class DevPatchActivity : Activity() {
     private var dp = 1f
 
     // Patch bar state
-    private var autoMode = true
-    private var busy = false
-    private var tries = 0
+        private var autoMode = true
+        @Volatile private var busy = false
+        private var eventFlushPending = false
+        private var tries = 0
     private var savedReq = ""
     private val collectedTags = mutableListOf<String>()
     private val sentTags = mutableListOf<String>()
@@ -106,12 +107,16 @@ class DevPatchActivity : Activity() {
         setContentView(buildRootLayout())
 
         MyAccessibilityService.onEventCallback = {
-            mainHandler.post {
-                if (::previewWeb.isInitialized) {
-                    previewWeb.evaluateJavascript("window.onNativeEvent && window.onNativeEvent();", null)
+                    if (!eventFlushPending) {
+                        eventFlushPending = true
+                        mainHandler.postDelayed({
+                            eventFlushPending = false
+                            if (!isDestroyed && ::previewWeb.isInitialized) {
+                                previewWeb.evaluateJavascript("window.onNativeEvent && window.onNativeEvent();", null)
+                            }
+                        }, 250)
+                    }
                 }
-            }
-        }
 
         renderPermissionsBar()
         loadLivePreview()
@@ -139,11 +144,18 @@ class DevPatchActivity : Activity() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        MyAccessibilityService.onEventCallback = null
-                toolDialog?.dismiss()
-        removeOverlayBadge()
-    }
+            super.onDestroy()
+            MyAccessibilityService.onEventCallback = null
+            mainHandler.removeCallbacksAndMessages(null)
+            fileCb?.onReceiveValue(null)
+            fileCb = null
+            toolDialog?.dismiss()
+            removeOverlayBadge()
+            if (::previewWeb.isInitialized) {
+                previewWeb.removeJavascriptInterface("NativeBridge")
+                previewWeb.destroy()
+            }
+        }
 
     // ---------- Layout Builder: Full Edge-to-Edge Preview Above + Unified Bottom Toolbar ----------
     private fun boxBg(fill: Int, stroke: Int = Color.WHITE, radiusDp: Float = 4f): GradientDrawable =
@@ -944,42 +956,48 @@ class DevPatchActivity : Activity() {
             msg,
             onProgress = { t, s -> flash(t, s, "warn", 15000) },
             onDone = { ok, info ->
-                busy = false
-                if (ok) engine.markPushed(targets)
-                loadLivePreview()
-                refreshStatus()
-                flash(if (ok) "APK READY" else "PUSH FAILED", info, if (ok) "ok" else "err", 4200)
-            }
-        )
-    }
+                            mainHandler.post {
+                                busy = false
+                                if (ok) engine.markPushed(targets)
+                                loadLivePreview()
+                                refreshStatus()
+                                flash(if (ok) "APK READY" else "PUSH FAILED", info, if (ok) "ok" else "err", 4200)
+                            }
+                        }
+                    )
+                }
 
-    private fun doSyncFromGitHub() {
-        if (busy) return
-        busy = true
-        updater.pullWorkspace(
-            engine,
-            onProgress = { s -> flash("SYNCING REPO", s, "info", 15000) },
-            onDone = { ok, msg ->
-                busy = false
-                if (ok) loadLivePreview()
-                flash(if (ok) "SYNCED" else "SYNC FAILED", msg, if (ok) "ok" else "err", 3000)
-                refreshStatus()
-            }
-        )
-    }
+                private fun doSyncFromGitHub() {
+                    if (busy) return
+                    busy = true
+                    updater.pullWorkspace(
+                        engine,
+                        onProgress = { s -> flash("SYNCING REPO", s, "info", 15000) },
+                        onDone = { ok, msg ->
+                            mainHandler.post {
+                                busy = false
+                                if (ok) loadLivePreview()
+                                flash(if (ok) "SYNCED" else "SYNC FAILED", msg, if (ok) "ok" else "err", 3000)
+                                refreshStatus()
+                            }
+                        }
+                    )
+                }
 
-    private fun doCheckUpdate() {
-        if (busy) return
-        busy = true
-        updater.checkLatestRelease(
-            engine,
-            onProgress = { t, s -> flash(t, s, "info", 15000) },
-            onDone = { ok, msg ->
-                busy = false
-                flash(if (ok) "UPDATE" else "UPDATE FAILED", msg, if (ok) "ok" else "err", 3600)
-            }
-        )
-    }
+                private fun doCheckUpdate() {
+                    if (busy) return
+                    busy = true
+                    updater.checkLatestRelease(
+                        engine,
+                        onProgress = { t, s -> flash(t, s, "info", 15000) },
+                        onDone = { ok, msg ->
+                            mainHandler.post {
+                                busy = false
+                                flash(if (ok) "UPDATE" else "UPDATE FAILED", msg, if (ok) "ok" else "err", 3600)
+                            }
+                        }
+                    )
+                }
 
     // ---------- Dialogs ----------
     private fun showDiffDialog() {
@@ -1033,7 +1051,8 @@ class DevPatchActivity : Activity() {
     }
 
     private fun showLogDialog() {
-        val txt = if (engine.logs.isEmpty()) "(log empty)" else engine.logs.takeLast(40).joinToString("\n")
+            val recent = engine.getRecentLogs(40)
+            val txt = if (recent.isEmpty()) "(log empty)" else recent.joinToString("\n")
         AlertDialog.Builder(this)
             .setTitle("SelfPatch Log")
             .setMessage(txt)

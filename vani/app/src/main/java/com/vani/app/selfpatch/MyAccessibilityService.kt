@@ -16,7 +16,7 @@ class MyAccessibilityService : AccessibilityService() {
         @Volatile var lastPackage: String = "(none)"
         @Volatile var lastEventText: String = "(waiting for events)"
         @Volatile var eventCount: Long = 0L
-        var onEventCallback: (() -> Unit)? = null
+                @Volatile var onEventCallback: (() -> Unit)? = null
 
         private val recentEvents = ArrayDeque<JSONObject>()
 

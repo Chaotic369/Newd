@@ -104,17 +104,28 @@ class PatchEngine(context: Context) {
     val undoStack: MutableList<HistoryEntry> = mutableListOf()
     val redoStack: MutableList<HistoryEntry> = mutableListOf()
     val logs: MutableList<String> = mutableListOf()
-    private var failOld: String = ""
+        private var failOld: String = ""
+        private val lock = Any()
 
     init {
         loadFromDisk()
     }
 
     fun log(kind: String, msg: String) {
-        val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
-        logs.add("$ts $kind ${msg.take(400)}")
-        if (logs.size > 200) logs.removeAt(0)
-    }
+            val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+            synchronized(lock) {
+                logs.add("$ts $kind ${msg.take(400)}")
+                if (logs.size > 200) logs.removeAt(0)
+            }
+        }
+
+        fun getRecentLogs(limit: Int = 40): List<String> = synchronized(lock) {
+            logs.takeLast(limit)
+        }
+
+        fun getFile(path: String): String? = synchronized(lock) {
+            workspace[path]
+        }
 
     fun isPatchable(rel: String): Boolean = TEXT_RE.containsMatchIn(rel) && !PROTECTED_RE.containsMatchIn(rel)
 
@@ -169,44 +180,47 @@ class PatchEngine(context: Context) {
     }
 
     fun replaceWorkspace(files: Map<String, String>) {
-        if (wsDir.exists()) wsDir.deleteRecursively()
-        if (baseDir.exists()) baseDir.deleteRecursively()
-        wsDir.mkdirs()
-        baseDir.mkdirs()
-        workspace.clear()
-        baseline.clear()
-        undoStack.clear()
-        redoStack.clear()
-        files.forEach { (rawPath, content) ->
-            val rel = safeRel(rawPath)
-            if (rel.isNotEmpty() && isPatchable(rel)) {
-                val clean = normNL(content)
-                workspace[rel] = clean
-                baseline[rel] = clean
-                writeDiskFile(wsDir, rel, clean)
-                writeDiskFile(baseDir, rel, clean)
+            val count = synchronized(lock) {
+                if (wsDir.exists()) wsDir.deleteRecursively()
+                if (baseDir.exists()) baseDir.deleteRecursively()
+                wsDir.mkdirs()
+                baseDir.mkdirs()
+                workspace.clear()
+                baseline.clear()
+                undoStack.clear()
+                redoStack.clear()
+                files.forEach { (rawPath, content) ->
+                    val rel = safeRel(rawPath)
+                    if (rel.isNotEmpty() && isPatchable(rel)) {
+                        val clean = normNL(content)
+                        workspace[rel] = clean
+                        baseline[rel] = clean
+                        writeDiskFile(wsDir, rel, clean)
+                        writeDiskFile(baseDir, rel, clean)
+                    }
+                }
+                workspace.size
+            }
+            log("SYNC", "Loaded $count patchable file(s) from GitHub")
+        }
+
+        fun markPushed(pushedFiles: List<String>) = synchronized(lock) {
+            pushedFiles.forEach { f ->
+                val cur = workspace[f]
+                if (cur == null) {
+                    baseline.remove(f)
+                    writeDiskFile(baseDir, f, null)
+                } else {
+                    baseline[f] = cur
+                    writeDiskFile(baseDir, f, cur)
+                }
             }
         }
-        log("SYNC", "Loaded ${workspace.size} patchable file(s) from GitHub")
-    }
 
-    fun markPushed(pushedFiles: List<String>) {
-        pushedFiles.forEach { f ->
-            val cur = workspace[f]
-            if (cur == null) {
-                baseline.remove(f)
-                writeDiskFile(baseDir, f, null)
-            } else {
-                baseline[f] = cur
-                writeDiskFile(baseDir, f, cur)
-            }
+        fun getDirtyFiles(): List<String> = synchronized(lock) {
+            val allKeys = (workspace.keys + baseline.keys).distinct().sorted()
+            allKeys.filter { workspace[it] != baseline[it] }
         }
-    }
-
-    fun getDirtyFiles(): List<String> {
-        val allKeys = (workspace.keys + baseline.keys).distinct().sorted()
-        return allKeys.filter { workspace[it] != baseline[it] }
-    }
 
     fun getStagedDiffSummary(): String {
         val dirty = getDirtyFiles()
@@ -249,9 +263,12 @@ class PatchEngine(context: Context) {
         target.parentFile?.mkdirs()
         val tmp = File(target.parentFile, target.name + ".tmp")
         tmp.writeText(content, Charsets.UTF_8)
-        if (target.exists()) target.delete()
-        tmp.renameTo(target)
-    }
+                if (target.exists()) target.delete()
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
+            }
 
     // ---------- Parsing (devpatch.js compatible) ----------
     private fun extractFences(text: String): List<String> {
@@ -541,21 +558,60 @@ class PatchEngine(context: Context) {
             if (Regex("</script>", RegexOption.IGNORE_CASE).containsMatchIn(stripped)) return "has an unexpected </script> tag"
         }
         if (file.endsWith(".kt", ignoreCase = true) || file.endsWith(".kts", ignoreCase = true)) {
-            var depth = 0
-            var inStr = false
-            var inChar = false
-            var esc = false
-            for (ch in text) {
-                if (esc) { esc = false; continue }
-                if (ch == '\\' && (inStr || inChar)) { esc = true; continue }
-                if (ch == '"' && !inChar) { inStr = !inStr; continue }
-                if (ch == '\'' && !inStr) { inChar = !inChar; continue }
-                if (inStr || inChar) continue
-                if (ch == '{') depth++ else if (ch == '}') depth--
-                if (depth < 0) return "has an extra closing '}' brace"
-            }
-            if (depth != 0) return "has $depth unclosed '{' brace(s)"
-        }
+                    var depth = 0
+                    var i = 0
+                    val len = text.length
+                    var inStr = false
+                    var inRawStr = false
+                    var inChar = false
+                    var inLineComment = false
+                    var blockCommentDepth = 0
+                    while (i < len) {
+                        val ch = text[i]
+                        val next = if (i + 1 < len) text[i + 1] else '\u0000'
+                        when {
+                            inLineComment -> {
+                                if (ch == '\n') inLineComment = false
+                                i++
+                            }
+                            blockCommentDepth > 0 -> {
+                                if (ch == '/' && next == '*') { blockCommentDepth++; i += 2 }
+                                else if (ch == '*' && next == '/') { blockCommentDepth--; i += 2 }
+                                else i++
+                            }
+                            inRawStr -> {
+                                if (ch == '"' && i + 2 < len && text[i + 1] == '"' && text[i + 2] == '"') {
+                                    while (i + 3 < len && text[i + 3] == '"') i++
+                                    inRawStr = false
+                                    i += 3
+                                } else i++
+                            }
+                            inStr -> {
+                                if (ch == '\\') i += 2
+                                else if (ch == '"') { inStr = false; i++ }
+                                else i++
+                            }
+                            inChar -> {
+                                if (ch == '\\') i += 2
+                                else if (ch == '\'') { inChar = false; i++ }
+                                else i++
+                            }
+                            ch == '/' && next == '/' -> { inLineComment = true; i += 2 }
+                            ch == '/' && next == '*' -> { blockCommentDepth = 1; i += 2 }
+                            ch == '"' && i + 2 < len && text[i + 1] == '"' && text[i + 2] == '"' -> { inRawStr = true; i += 3 }
+                            ch == '"' -> { inStr = true; i++ }
+                            ch == '\'' -> { inChar = true; i++ }
+                            ch == '{' -> { depth++; i++ }
+                            ch == '}' -> {
+                                depth--
+                                if (depth < 0) return "has an extra closing '}' brace"
+                                i++
+                            }
+                            else -> i++
+                        }
+                    }
+                    if (depth != 0) return "has $depth unclosed '{' brace(s)"
+                }
         return ""
     }
 
@@ -673,8 +729,8 @@ class PatchEngine(context: Context) {
                 val z = nonBlankIdx[hits[0] + oS.size - 1]
                 val fi = Regex("^[ \\t]*").find(tL[a])?.value ?: ""
                 val firstNonBlankOld = oL.firstOrNull { it.trim().isNotEmpty() } ?: ""
-                val oi = Regex("^[ \\t]*").find(firstNonBlankOld)?.value ?: ""
-                var nl = neu.split("\n")
+                                val oi = Regex("^[ \\t]*").find(firstNonBlankOld)?.value ?: ""
+                                var nl = if (neu.isEmpty()) emptyList() else neu.split("\n")
                 if (fi != oi) {
                     if (fi.startsWith(oi)) {
                         val add = fi.substring(oi.length)

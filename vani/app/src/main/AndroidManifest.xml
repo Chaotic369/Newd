@@ -80,10 +80,10 @@
             android:windowSoftInputMode="adjustResize" />
 
         <service
-            android:name="com.vani.app.selfpatch.MyAccessibilityService"
-            android:exported="false"
-            android:label="Vani DevPatch"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                    android:name="com.vani.app.selfpatch.MyAccessibilityService"
+                    android:exported="true"
+                    android:label="Vani DevPatch"
+                    android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
