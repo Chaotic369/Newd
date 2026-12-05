@@ -141,6 +141,7 @@ class DevPatchActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         MyAccessibilityService.onEventCallback = null
+                toolDialog?.dismiss()
         removeOverlayBadge()
     }
 
@@ -266,6 +267,7 @@ class DevPatchActivity : Activity() {
         }
         row1.addView(bAuto)
         row1.addView(barBtn("⌘", 32) { doApplyClipboard() })
+                row1.addView(barBtn("+", 32) { showCompilerPopup() })
 
         bPush = barBtn("⬆", 36) { doPushStagedAndBuild(forceAll = false) }
         bPush.setOnLongClickListener { doPushStagedAndBuild(forceAll = true); true }
@@ -373,7 +375,101 @@ class DevPatchActivity : Activity() {
         return root
     }
 
-    private fun loadLivePreview() {
+    // ---------- Compiler popup (+ button) ----------
+        private var toolDialog: android.app.Dialog? = null
+        private var toolWeb: WebView? = null
+        private var fileCb: android.webkit.ValueCallback<Array<Uri>>? = null
+
+        @SuppressLint("SetJavaScriptEnabled")
+        @Suppress("DEPRECATION")
+        private fun showCompilerPopup() {
+            if (toolDialog?.isShowing == true) return
+            try {
+                assets.open("selfpatch/compiler.html").close()
+            } catch (_: Exception) {
+                flash("COMPILER FILE MISSING", "Add assets/selfpatch/compiler.html to the repo, then SYNC and build", "warn", 3600)
+                return
+            }
+            val web = WebView(this).apply {
+                setBackgroundColor(Color.parseColor("#050505"))
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.allowFileAccess = true
+                settings.javaScriptCanOpenWindowsAutomatically = true
+                webViewClient = WebViewClient()
+                webChromeClient = object : WebChromeClient() {
+                    override fun onShowFileChooser(
+                        view: WebView?,
+                        callback: android.webkit.ValueCallback<Array<Uri>>?,
+                        params: WebChromeClient.FileChooserParams?
+                    ): Boolean {
+                        fileCb?.onReceiveValue(null)
+                        fileCb = callback
+                        return try {
+                            startActivityForResult(params!!.createIntent(), 7701)
+                            true
+                        } catch (e: Exception) {
+                            fileCb = null
+                            false
+                        }
+                    }
+                }
+                loadUrl("file:///android_asset/selfpatch/compiler.html")
+            }
+            toolWeb = web
+
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(Color.parseColor("#050505"))
+                fitsSystemWindows = true
+            }
+            val top = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding((12 * dp).toInt(), (6 * dp).toInt(), (8 * dp).toInt(), (6 * dp).toInt())
+            }
+            top.addView(TextView(this).apply {
+                text = "COMPILER"
+                setTextColor(Color.parseColor("#ECECEC"))
+                textSize = 13f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            top.addView(pillBtn("↻") { web.reload() })
+            top.addView(pillBtn("✕ CLOSE") { toolDialog?.dismiss() })
+            col.addView(top)
+            col.addView(web, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+            val d = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar)
+            d.setContentView(col)
+            d.setOnKeyListener { _, keyCode, ev ->
+                if (keyCode == android.view.KeyEvent.KEYCODE_BACK && ev.action == android.view.KeyEvent.ACTION_UP) {
+                    if (web.canGoBack()) web.goBack() else d.dismiss()
+                    true
+                } else false
+            }
+            d.setOnDismissListener {
+                (web.parent as? android.view.ViewGroup)?.removeView(web)
+                web.destroy()
+                toolWeb = null
+                toolDialog = null
+            }
+            d.show()
+            d.window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+            toolDialog = d
+        }
+
+        @Suppress("DEPRECATION")
+        override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+            if (requestCode == 7701) {
+                fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+                fileCb = null
+                return
+            }
+            super.onActivityResult(requestCode, resultCode, data)
+        }
+
+        private fun loadLivePreview() {
         mainHandler.post {
             previewJsErrors.clear()
             val rel = if (previewMain) "ui/index.html" else "selfpatch/index.html"
