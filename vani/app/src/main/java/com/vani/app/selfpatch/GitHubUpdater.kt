@@ -32,18 +32,21 @@ class GitHubUpdater(private val context: Context) {
 
     var token: String
         get() = prefs.getString("token", "") ?: ""
-        set(v) = prefs.edit().putString("token", v.trim()).apply()
+        set(v) = prefs.edit().putString("token", v.filter { !it.isWhitespace() }).apply()
 
     fun isConfigured(): Boolean = repo.contains("/") && token.length >= 10
 
-    private fun apiCall(method: String, path: String, body: String? = null): Pair<Int, String> {
+    private fun apiCall(method: String, path: String, body: String? = null, auth: Int = 0): Pair<Int, String> {
         val url = URL("https://api.github.com/repos/$repo$path")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 20000
             readTimeout = 30000
-            setRequestProperty("Authorization", "Bearer $token")
-            setRequestProperty("Accept", "application/vnd.github+json")
+            when (auth) {
+                            0 -> setRequestProperty("Authorization", "Bearer $token")
+                            1 -> setRequestProperty("Authorization", "token $token")
+                        }
+                        setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
             setRequestProperty("User-Agent", "SelfPatchAPK")
             if (body != null) {
@@ -64,8 +67,17 @@ class GitHubUpdater(private val context: Context) {
     }
 
     private fun apiJson(method: String, path: String, body: JSONObject? = null): JSONObject {
-        val (code, text) = apiCall(method, path, body?.toString())
-        if (code !in 200..299) {
+        var res = apiCall(method, path, body?.toString(), 0)
+                if (res.first == 401) res = apiCall(method, path, body?.toString(), 1)
+                if (res.first == 401 && method == "GET") {
+                    val anon = apiCall(method, path, null, 2)
+                    if (anon.first in 200..299) res = anon
+                }
+                val (code, text) = res
+                if (code == 401) {
+                    throw RuntimeException("GitHub rejected the token (HTTP 401). It is expired or revoked - tap CFG and enter a new token.")
+                }
+                if (code !in 200..299) {
             throw RuntimeException("GitHub $method $path -> HTTP $code: ${text.take(200)}")
         }
         return JSONObject(text)
@@ -266,15 +278,22 @@ class GitHubUpdater(private val context: Context) {
     private fun downloadAssetBinary(assetId: Long, dest: File) {
         // Step 1: request GitHub asset API without auto-redirect so Auth header isn't leaked to S3
         val apiUrl = URL("https://api.github.com/repos/$repo/releases/assets/$assetId")
-        val c1 = (apiUrl.openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = false
-            connectTimeout = 20000
-            readTimeout = 30000
-            setRequestProperty("Authorization", "Bearer $token")
-            setRequestProperty("Accept", "application/octet-stream")
-            setRequestProperty("User-Agent", "SelfPatchAPK")
-        }
-        val code1 = c1.responseCode
+                fun openAsset(withAuth: Boolean): HttpURLConnection =
+                    (apiUrl.openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = 20000
+                        readTimeout = 30000
+                        if (withAuth) setRequestProperty("Authorization", "Bearer $token")
+                        setRequestProperty("Accept", "application/octet-stream")
+                        setRequestProperty("User-Agent", "SelfPatchAPK")
+                    }
+                var c1 = openAsset(true)
+                var code1 = c1.responseCode
+                if (code1 == 401) {
+                    c1.disconnect()
+                    c1 = openAsset(false)
+                    code1 = c1.responseCode
+                }
         val streamConn = if (code1 in 301..308) {
             val loc = c1.getHeaderField("Location") ?: throw RuntimeException("Missing redirect URL")
             c1.disconnect()

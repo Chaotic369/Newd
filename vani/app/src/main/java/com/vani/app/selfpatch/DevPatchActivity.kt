@@ -147,10 +147,16 @@ class DevPatchActivity : Activity() {
     // ---------- Layout Builder: Full Edge-to-Edge Preview Above + Unified Bottom Toolbar ----------
     private fun boxBg(fill: Int, stroke: Int = Color.WHITE, radiusDp: Float = 4f): GradientDrawable =
         GradientDrawable().apply {
-            setColor(fill)
-            setStroke((1.5f * dp).toInt().coerceAtLeast(2), stroke)
-            cornerRadius = radiusDp * dp
-        }
+                    setColor(
+                        when (fill) {
+                            0xFF0A0F5A.toInt() -> 0xFF1E1E24.toInt()
+                            0xFF000432.toInt() -> 0xFF050505.toInt()
+                            else -> fill
+                        }
+                    )
+                    if (stroke != Color.WHITE) setStroke((1.5f * dp).toInt().coerceAtLeast(2), stroke)
+                    cornerRadius = maxOf(radiusDp, 16f) * dp
+                }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
@@ -158,7 +164,7 @@ class DevPatchActivity : Activity() {
         val gap = (2 * dp).toInt().coerceAtLeast(2)
 
         val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#000432"))
+                    setBackgroundColor(Color.parseColor("#050505"))
         }
 
         val mainCol = LinearLayout(this).apply {
@@ -171,8 +177,8 @@ class DevPatchActivity : Activity() {
 
         // 100% Top & Middle Area: Edge-to-Edge Live Interactive Simulation Preview
         previewWeb = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#000432"))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            setBackgroundColor(Color.parseColor("#050505"))
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = true
@@ -198,15 +204,15 @@ class DevPatchActivity : Activity() {
 
         // Divider between Preview and Bottom Patching Toolbar
         mainCol.addView(View(this).apply {
-            setBackgroundColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, gap)
+            setBackgroundColor(Color.parseColor("#1E1E24"))
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp.toInt().coerceAtLeast(1))
         })
 
         // Unified Bottom Patching & Controls Toolbar
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#000432"))
-            setPadding(gap, gap, gap, gap)
+                        setBackgroundColor(Color.parseColor("#050505"))
+                        setPadding(gap * 3, gap * 3, gap * 3, gap * 3)
         }
 
         // Expandable Permissions Strip (hidden by default; toggled via PERM button in bottom toolbar)
@@ -328,7 +334,7 @@ class DevPatchActivity : Activity() {
         // Full-app Visual Flash Banner
         flashLayer = FrameLayout(this).apply {
             visibility = View.GONE
-            setBackgroundColor(Color.parseColor("#B0000432"))
+            setBackgroundColor(Color.parseColor("#B0000000"))
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -546,7 +552,7 @@ class DevPatchActivity : Activity() {
                 "err" -> Color.parseColor("#FF3D5A")
                 else -> Color.parseColor("#00E5FF")
             }
-            flashBox.background = boxBg(Color.parseColor("#F0000432"), col, 10f)
+            flashBox.background = boxBg(Color.parseColor("#F0141418"), col, 20f)
             flashTitle.setTextColor(col)
             flashTitle.text = title.uppercase()
             flashSub.text = sub
