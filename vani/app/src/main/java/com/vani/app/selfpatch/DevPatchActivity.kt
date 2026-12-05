@@ -71,8 +71,9 @@ class DevPatchActivity : Activity() {
     private var permDrawerOpen = false
 
     // UI references
-    private lateinit var previewWeb: WebView
-    private lateinit var permScroll: HorizontalScrollView
+        private lateinit var previewWeb: WebView
+        private lateinit var nativeBar: LinearLayout
+        private lateinit var permScroll: HorizontalScrollView
     private lateinit var permRow: LinearLayout
     private lateinit var insInput: EditText
     private lateinit var statusLine: TextView
@@ -359,7 +360,9 @@ class DevPatchActivity : Activity() {
         bar.addView(statusLine)
 
         mainCol.addView(bar)
-        root.addView(mainCol)
+                nativeBar = bar
+                nativeBar.visibility = if (previewMain) View.VISIBLE else View.GONE
+                root.addView(mainCol)
 
         // Full-app Visual Flash Banner
         flashLayer = FrameLayout(this).apply {
@@ -498,9 +501,12 @@ class DevPatchActivity : Activity() {
         }
 
         private fun loadLivePreview() {
-        mainHandler.post {
-            previewJsErrors.clear()
-            val rel = if (previewMain) "ui/index.html" else "selfpatch/index.html"
+                mainHandler.post {
+                    previewJsErrors.clear()
+                    if (::nativeBar.isInitialized) {
+                        nativeBar.visibility = if (previewMain) View.VISIBLE else View.GONE
+                    }
+                    val rel = if (previewMain) "ui/index.html" else "selfpatch/index.html"
             val wsUi = File(engine.wsDir, "vani/app/src/main/assets/$rel")
             val tag = if (previewMain) "VANI UI" else "SANDBOX"
             previewWeb.clearCache(true)
@@ -528,10 +534,15 @@ class DevPatchActivity : Activity() {
                 put("lastPackage", MyAccessibilityService.lastPackage)
                 put("lastEventText", MyAccessibilityService.lastEventText)
                 put("dirtyCount", dirty.size)
-                put("dirtyFiles", JSONArray(dirty))
-                put("hasNativeStaged", engine.hasNativeFiles(dirty))
-            }.toString()
-        }
+                                put("dirtyFiles", JSONArray(dirty))
+                                put("hasNativeStaged", engine.hasNativeFiles(dirty))
+                                put("autoMode", autoMode)
+                                put("undoCount", engine.undoStack.size)
+                                put("redoCount", engine.redoStack.size)
+                                put("ghLabel", if (updater.isConfigured()) "${updater.repo}@${updater.branch}" else "CFG NOT SET")
+                                put("perms", buildPermsJson())
+                            }.toString()
+                        }
 
         @JavascriptInterface
         fun getRecentEventsJson(): String = MyAccessibilityService.getRecentEventsJson()
@@ -579,10 +590,107 @@ class DevPatchActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun hideOverlayBadge() {
-            mainHandler.post { removeOverlayBadge() }
-        }
-    }
+                fun hideOverlayBadge() {
+                    mainHandler.post { removeOverlayBadge() }
+                }
+
+                @JavascriptInterface
+                fun makePayload(ins: String, forceFull: Boolean) {
+                    mainHandler.post { doPayload(forceFull, ins) }
+                }
+
+                @JavascriptInterface
+                fun toggleAuto() {
+                    mainHandler.post {
+                        autoMode = !autoMode
+                        lastSeenClip = null
+                        refreshStatus()
+                        flash(
+                            if (autoMode) "AUTO MODE ON" else "AUTO MODE OFF",
+                            if (autoMode) "Clipboard patch -> Instant Preview (manual ⬆ push)" else "Manual apply mode",
+                            if (autoMode) "ok" else "warn",
+                            1800
+                        )
+                    }
+                }
+
+                @JavascriptInterface
+                fun applyClipboard() {
+                    mainHandler.post { doApplyClipboard() }
+                }
+
+                @JavascriptInterface
+                fun openCompiler() {
+                    mainHandler.post { showCompilerPopup() }
+                }
+
+                @JavascriptInterface
+                fun pushStaged(forceAll: Boolean) {
+                    mainHandler.post { doPushStagedAndBuild(forceAll) }
+                }
+
+                @JavascriptInterface
+                fun undo() {
+                    mainHandler.post { doStepHistory(undo = true) }
+                }
+
+                @JavascriptInterface
+                fun redo() {
+                    mainHandler.post { doStepHistory(undo = false) }
+                }
+
+                @JavascriptInterface
+                fun openDiff() {
+                    mainHandler.post { showDiffDialog() }
+                }
+
+                @JavascriptInterface
+                fun toggleView() {
+                    mainHandler.post {
+                        previewMain = !previewMain
+                        loadLivePreview()
+                        flash(if (previewMain) "VANI UI PREVIEW" else "SANDBOX PREVIEW", "Tap VIEW again to switch", "info", 1400)
+                    }
+                }
+
+                @JavascriptInterface
+                fun exitPatcher() {
+                    mainHandler.post { finish() }
+                }
+
+                @JavascriptInterface
+                fun reloadPreview() {
+                    mainHandler.post {
+                        loadLivePreview()
+                        flash("PREVIEW RELOADED", previewSource, "info", 1400)
+                    }
+                }
+
+                @JavascriptInterface
+                fun syncRepo() {
+                    mainHandler.post { doSyncFromGitHub() }
+                }
+
+                @JavascriptInterface
+                fun checkUpdate() {
+                    mainHandler.post { doCheckUpdate() }
+                }
+
+                @JavascriptInterface
+                fun openConfig() {
+                    mainHandler.post { showConfigDialog() }
+                }
+
+                @JavascriptInterface
+                fun openLog() {
+                    mainHandler.post { showLogDialog() }
+                }
+
+                @JavascriptInterface
+                fun requestPerm(name: String) {
+                    mainHandler.post { openPermissionSetting(name) }
+                }
+            }
 
     private fun showSystemOverlay(label: String) {
         if (!Settings.canDrawOverlays(this)) {
@@ -714,10 +822,47 @@ class DevPatchActivity : Activity() {
     }
 
     private fun isNotifyGranted(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        } else true
-    }
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            } else true
+        }
+
+        private fun buildPermsJson(): JSONArray {
+            val arr = JSONArray()
+            listOf(
+                "ACCESSIBILITY" to isAccessibilityEnabled(),
+                "INSTALL APK" to packageManager.canRequestPackageInstalls(),
+                "OVERLAY" to Settings.canDrawOverlays(this),
+                "USAGE" to isUsageAccessGranted(),
+                "BATTERY" to isBatteryIgnored(),
+                "NOTIFY" to isNotifyGranted()
+            ).forEach { (name, granted) ->
+                arr.put(JSONObject().apply {
+                    put("name", name)
+                    put("granted", granted)
+                })
+            }
+            return arr
+        }
+
+        private fun openPermissionSetting(name: String) {
+            try {
+                when (name) {
+                    "ACCESSIBILITY" -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    "INSTALL APK" -> startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                    "OVERLAY" -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    "USAGE" -> startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                    "BATTERY" -> startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                    "NOTIFY" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                flash("PERM ERR", e.message ?: "Cannot open setting", "err", 2400)
+            }
+        }
 
     private fun renderPermissionsBar() {
         val gap = (2 * dp).toInt().coerceAtLeast(2)
@@ -825,13 +970,16 @@ class DevPatchActivity : Activity() {
                 bPush.setTextColor(Color.WHITE)
                 bDiff.text = "👁 DIFF"
                 bDiff.background = boxBg(Color.parseColor("#0A0F5A"), Color.WHITE, 4f)
-                bDiff.setTextColor(Color.WHITE)
-            }
-        }
-    }
+                                bDiff.setTextColor(Color.WHITE)
+                            }
+                            if (::previewWeb.isInitialized && !previewMain) {
+                                previewWeb.evaluateJavascript("window.onNativeEvent && window.onNativeEvent();", null)
+                            }
+                        }
+                    }
 
-    private fun doPayload(forceFull: Boolean) {
-        val ins = insInput.text.toString().trim()
+                    private fun doPayload(forceFull: Boolean, overrideIns: String? = null) {
+                        val ins = (overrideIns ?: insInput.text.toString()).trim()
         val typed = Regex("@[\\w$-]+").findAll(ins).map { it.value }.filter { !it.equals("@auto", ignoreCase = true) }.toList()
         val fresh = typed.filter { !sentTags.contains(it) }
         val followUp = !forceFull && sentTags.isNotEmpty() && typed.isNotEmpty()
