@@ -222,11 +222,27 @@ class DevPatchActivity : Activity() {
         })
 
         // Unified Bottom Patching & Controls Toolbar
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-                        setBackgroundColor(Color.parseColor("#050505"))
-                        setPadding(gap * 3, gap * 3, gap * 3, gap * 3)
-        }
+                val padH = gap * 2
+                val padTop = gap * 2
+                val padBottomBase = (8 * dp).toInt()
+                val bar = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(Color.parseColor("#050505"))
+                    setPadding(padH, padTop, padH, padBottomBase)
+                    setOnApplyWindowInsetsListener { v, insets ->
+                        val navBottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            insets.getInsets(
+                                android.view.WindowInsets.Type.navigationBars() or
+                                    android.view.WindowInsets.Type.ime()
+                            ).bottom
+                        } else {
+                            @Suppress("DEPRECATION")
+                            insets.systemWindowInsetBottom
+                        }
+                        v.setPadding(padH, padTop, padH, navBottom + padBottomBase)
+                        insets
+                    }
+                }
 
         // Expandable Permissions Strip (hidden by default; toggled via PERM button in bottom toolbar)
         permScroll = HorizontalScrollView(this).apply {
@@ -248,40 +264,40 @@ class DevPatchActivity : Activity() {
             ).apply { bottomMargin = gap }
         }
         insInput = EditText(this).apply {
-            hint = "What should change? (@part / @name)"
-            setHintTextColor(Color.parseColor("#99FFFFFF"))
-            setTextColor(Color.WHITE)
-            textSize = 11f
-            typeface = Typeface.MONOSPACE
-            isSingleLine = true
-            background = boxBg(Color.parseColor("#0A0F5A"), Color.WHITE, 4f)
-            setPadding((6 * dp).toInt(), (2 * dp).toInt(), (6 * dp).toInt(), (2 * dp).toInt())
-            layoutParams = LinearLayout.LayoutParams(0, (32 * dp).toInt(), 1f).apply {
-                marginEnd = gap
-            }
-        }
-        row1.addView(insInput)
+                    hint = "What should change? (@part / @name)"
+                    setHintTextColor(Color.parseColor("#99FFFFFF"))
+                    setTextColor(Color.WHITE)
+                    textSize = 10f
+                    typeface = Typeface.MONOSPACE
+                    isSingleLine = true
+                    background = boxBg(Color.parseColor("#0A0F5A"), Color.WHITE, 4f)
+                    setPadding((6 * dp).toInt(), (1 * dp).toInt(), (6 * dp).toInt(), (1 * dp).toInt())
+                    layoutParams = LinearLayout.LayoutParams(0, (26 * dp).toInt(), 1f).apply {
+                        marginEnd = gap
+                    }
+                }
+                row1.addView(insInput)
 
-        val bPay = barBtn("▲", 32) { doPayload(forceFull = false) }
-        bPay.setOnLongClickListener { doPayload(forceFull = true); true }
-        row1.addView(bPay)
+                val bPay = barBtn("▲", 26) { doPayload(forceFull = false) }
+                bPay.setOnLongClickListener { doPayload(forceFull = true); true }
+                row1.addView(bPay)
 
-        bAuto = barBtn("⚡", 32) {
-            autoMode = !autoMode
-            lastSeenClip = null
-            refreshStatus()
-            flash(
-                if (autoMode) "AUTO MODE ON" else "AUTO MODE OFF",
-                if (autoMode) "Clipboard patch -> Instant Preview (manual ⬆ push)" else "Manual apply mode",
-                if (autoMode) "ok" else "warn",
-                1800
-            )
-        }
-        row1.addView(bAuto)
-        row1.addView(barBtn("⌘", 32) { doApplyClipboard() })
-                row1.addView(barBtn("+", 32) { showCompilerPopup() })
+                bAuto = barBtn("⚡", 26) {
+                    autoMode = !autoMode
+                    lastSeenClip = null
+                    refreshStatus()
+                    flash(
+                        if (autoMode) "AUTO MODE ON" else "AUTO MODE OFF",
+                        if (autoMode) "Clipboard patch -> Instant Preview (manual ⬆ push)" else "Manual apply mode",
+                        if (autoMode) "ok" else "warn",
+                        1800
+                    )
+                }
+                row1.addView(bAuto)
+                row1.addView(barBtn("⌘", 26) { doApplyClipboard() })
+                row1.addView(barBtn("+", 26) { showCompilerPopup() })
 
-        bPush = barBtn("⬆", 36) { doPushStagedAndBuild(forceAll = false) }
+                bPush = barBtn("⬆", 30) { doPushStagedAndBuild(forceAll = false) }
         bPush.setOnLongClickListener { doPushStagedAndBuild(forceAll = true); true }
         row1.addView(bPush)
         bar.addView(row1)
@@ -614,43 +630,47 @@ class DevPatchActivity : Activity() {
     }
 
     private fun barBtn(label: String, widthDp: Int, onClick: () -> Unit): Button {
-        val gap = (2 * dp).toInt().coerceAtLeast(2)
-        return Button(this).apply {
-            text = label
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            typeface = Typeface.MONOSPACE
-            setTypeface(typeface, Typeface.BOLD)
-            background = boxBg(Color.TRANSPARENT, Color.WHITE, 4f)
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams((widthDp * dp).toInt(), (32 * dp).toInt()).apply {
-                marginStart = gap
+            val gap = (2 * dp).toInt().coerceAtLeast(2)
+            return Button(this).apply {
+                text = label
+                setTextColor(Color.WHITE)
+                textSize = 10.5f
+                typeface = Typeface.MONOSPACE
+                setTypeface(typeface, Typeface.BOLD)
+                background = boxBg(Color.TRANSPARENT, Color.WHITE, 4f)
+                minWidth = 0
+                minimumWidth = 0
+                minHeight = 0
+                minimumHeight = 0
+                setPadding(0, 0, 0, 0)
+                layoutParams = LinearLayout.LayoutParams((widthDp * dp).toInt(), (26 * dp).toInt()).apply {
+                    marginStart = gap
+                }
+                setOnClickListener { onClick() }
             }
-            setOnClickListener { onClick() }
         }
-    }
 
-    private fun pillBtn(label: String, onClick: () -> Unit): Button {
-        val gap = (2 * dp).toInt().coerceAtLeast(2)
-        return Button(this).apply {
-            text = label
-            setTextColor(Color.WHITE)
-            textSize = 10f
-            typeface = Typeface.MONOSPACE
-            setTypeface(typeface, Typeface.BOLD)
-            background = boxBg(Color.parseColor("#0A0F5A"), Color.WHITE, 4f)
-            minWidth = 0
-            minimumWidth = 0
-            setPadding((7 * dp).toInt(), 0, (7 * dp).toInt(), 0)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                (26 * dp).toInt()
-            ).apply { marginEnd = gap }
-            setOnClickListener { onClick() }
+        private fun pillBtn(label: String, onClick: () -> Unit): Button {
+            val gap = (2 * dp).toInt().coerceAtLeast(2)
+            return Button(this).apply {
+                text = label
+                setTextColor(Color.WHITE)
+                textSize = 9f
+                typeface = Typeface.MONOSPACE
+                setTypeface(typeface, Typeface.BOLD)
+                background = boxBg(Color.parseColor("#0A0F5A"), Color.WHITE, 4f)
+                minWidth = 0
+                minimumWidth = 0
+                minHeight = 0
+                minimumHeight = 0
+                setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    (22 * dp).toInt()
+                ).apply { marginEnd = gap }
+                setOnClickListener { onClick() }
+            }
         }
-    }
 
     private fun flash(title: String, sub: String, tone: String = "info", ms: Long = 2400L) {
         mainHandler.post {
@@ -737,23 +757,25 @@ class DevPatchActivity : Activity() {
         permRow.removeAllViews()
         items.forEach { (name, granted, action) ->
             val btn = Button(this).apply {
-                text = if (granted) "✓ $name" else "✕ $name"
-                setTextColor(Color.parseColor("#000432"))
-                textSize = 10f
-                typeface = Typeface.MONOSPACE
-                setTypeface(typeface, Typeface.BOLD)
-                background = boxBg(
-                    if (granted) Color.parseColor("#00FF85") else Color.parseColor("#FF3D5A"),
-                    Color.WHITE,
-                    4f
-                )
-                minWidth = 0
-                minimumWidth = 0
-                setPadding((7 * dp).toInt(), 0, (7 * dp).toInt(), 0)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    (26 * dp).toInt()
-                ).apply { marginEnd = gap }
+                            text = if (granted) "✓ $name" else "✕ $name"
+                            setTextColor(Color.parseColor("#000432"))
+                            textSize = 9f
+                            typeface = Typeface.MONOSPACE
+                            setTypeface(typeface, Typeface.BOLD)
+                            background = boxBg(
+                                if (granted) Color.parseColor("#00FF85") else Color.parseColor("#FF3D5A"),
+                                Color.WHITE,
+                                4f
+                            )
+                            minWidth = 0
+                            minimumWidth = 0
+                            minHeight = 0
+                            minimumHeight = 0
+                            setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
+                            layoutParams = LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.WRAP_CONTENT,
+                                (22 * dp).toInt()
+                            ).apply { marginEnd = gap }
                 setOnClickListener {
                     try { action() } catch (e: Exception) { flash("PERM ERR", e.message ?: "Cannot open setting", "err", 2400) }
                 }
